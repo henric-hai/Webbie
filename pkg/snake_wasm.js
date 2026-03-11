@@ -1,13 +1,14 @@
 /* @ts-self-types="./snake_wasm.d.ts" */
 
 /**
- * @enum {0 | 1 | 2 | 3}
+ * @enum {0 | 1 | 2 | 3 | 4}
  */
 export const Cell = Object.freeze({
     Empty: 0, "0": "Empty",
     Snake: 1, "1": "Snake",
     Food: 2, "2": "Food",
     Head: 3, "3": "Head",
+    Bomb: 4, "4": "Bomb",
 });
 
 /**
@@ -37,6 +38,41 @@ export class Game {
     cells_ptr() {
         const ret = wasm.game_cells_ptr(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    direction_val() {
+        const ret = wasm.game_direction_val(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    explode_x() {
+        const ret = wasm.game_explode_x(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    explode_y() {
+        const ret = wasm.game_explode_y(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    head_x() {
+        const ret = wasm.game_head_x(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    head_y() {
+        const ret = wasm.game_head_y(this.__wbg_ptr);
+        return ret;
     }
     /**
      * @returns {number}
@@ -81,10 +117,40 @@ export class Game {
         wasm.game_set_direction(this.__wbg_ptr, dir);
     }
     /**
+     * @returns {number}
+     */
+    snake_len() {
+        const ret = wasm.game_snake_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} idx
+     * @returns {number}
+     */
+    snake_x(idx) {
+        const ret = wasm.game_snake_x(this.__wbg_ptr, idx);
+        return ret;
+    }
+    /**
+     * @param {number} idx
+     * @returns {number}
+     */
+    snake_y(idx) {
+        const ret = wasm.game_snake_y(this.__wbg_ptr, idx);
+        return ret;
+    }
+    /**
      * @returns {boolean}
      */
     tick() {
         const ret = wasm.game_tick(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @returns {boolean}
+     */
+    was_bomb() {
+        const ret = wasm.game_was_bomb(this.__wbg_ptr);
         return ret !== 0;
     }
     /**
