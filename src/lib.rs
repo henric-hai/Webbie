@@ -126,11 +126,9 @@ impl Game {
             Direction::Right => (hx + 1, hy),
         };
 
-        // Wall collision
-        if nx < 0 || nx >= self.width || ny < 0 || ny >= self.height {
-            self.game_over = true;
-            return false;
-        }
+        // Wrap around edges
+        let nx = ((nx % self.width) + self.width) % self.width;
+        let ny = ((ny % self.height) + self.height) % self.height;
 
         // Self collision (skip tail since it will move)
         for i in 0..self.snake_body.len() - 1 {
