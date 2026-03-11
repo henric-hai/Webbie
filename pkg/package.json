@@ -1,0 +1,15 @@
+{
+  "name": "snake-wasm",
+  "type": "module",
+  "version": "0.1.0",
+  "files": [
+    "snake_wasm_bg.wasm",
+    "snake_wasm.js",
+    "snake_wasm.d.ts"
+  ],
+  "main": "snake_wasm.js",
+  "types": "snake_wasm.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Snake</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #1a1a2e;
+    overflow: hidden;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  #wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 12px;
+  }
+  #hud {
+    color: #e0e0e0;
+    font-family: 'Courier New', monospace;
+    font-size: 20px;
+    text-align: center;
+  }
+  canvas {
+    border: 2px solid #16213e;
+    border-radius: 4px;
+    image-rendering: pixelated;
+  }
+  #controls {
+    display: grid;
+    grid-template-areas:
+      ". up ."
+      "left down right";
+    grid-template-columns: repeat(3, 64px);
+    grid-template-rows: repeat(2, 64px);
+    gap: 6px;
+  }
+  .btn {
+    width: 64px; height: 64px;
+    background: #16213e;
+    border: 2px solid #0f3460;
+    border-radius: 12px;
+    color: #e94560;
+    font-size: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:active { background: #0f3460; }
+  #btn-up    { grid-area: up; }
+  #btn-down  { grid-area: down; }
+  #btn-left  { grid-area: left; }
+  #btn-right { grid-area: right; }
+  #overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #e0e0e0;
+    font-family: 'Courier New', monospace;
+    z-index: 10;
+  }
+  #overlay h1 { font-size: 32px; color: #e94560; margin-bottom: 8px; }
+  #overlay p { font-size: 18px; margin-bottom: 16px; }
+  #overlay button {
+    padding: 12px 32px;
+    font-size: 18px;
+    background: #e94560;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: 'Courier New', monospace;
+  }
+  #overlay button:active { background: #c73652; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">Score: <span id="score">0</span></div>
+  <canvas id="canvas"></canvas>
+  <div id="controls">
+    <div class="btn" id="btn-up">&#9650;</div>
+    <div class="btn" id="btn-left">&#9664;</div>
+    <div class="btn" id="btn-down">&#9660;</div>
+    <div class="btn" id="btn-right">&#9654;</div>
+  </div>
+</div>
+
+<div id="overlay">
+  <h1>SNAKE</h1>
+  <p>Swipe or use buttons / arrow keys</p>
+  <button id="start-btn">Play</button>
+</div>
+
+<script type="module">
+import init, { Game, Direction, Cell } from './pkg/snake_wasm.js';
+
+async function run() {
+  const wasm = await init();
+
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('start-btn');
+
+  // Sizing: fit the smaller viewport dimension
+  function resize() {
+    const maxW = Math.min(window.innerWidth - 16, 400);
+    const maxH = Math.min(window.innerHeight - 200, 400);
+    const size = Math.min(maxW, maxH);
+    canvas.width = size;
+    canvas.height = size;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  let game = new Game(Date.now() >>> 0);
+  const W = game.width();
+  const H = game.height();
+  let running = false;
+  let interval = null;
+
+  const COLORS = {
+    [Cell.Empty]: '#1a1a2e',
+    [Cell.Snake]: '#53d769',
+    [Cell.Food]:  '#e94560',
+    [Cell.Head]:  '#2ecc71',
+  };
+
+  function draw() {
+    const cellW = canvas.width / W;
+    const cellH = canvas.height / H;
+    const ptr = game.cells_ptr();
+    const cells = new Uint8Array(wasm.memory.buffer, ptr, W * H);
+
+    ctx.fillStyle = COLORS[Cell.Empty];
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Grid lines (subtle)
+    ctx.strokeStyle = '#16213e';
+    ctx.lineWidth = 0.5;
+    for (let x = 0; x <= W; x++) {
+      ctx.beginPath();
+      ctx.moveTo(x * cellW, 0);
+      ctx.lineTo(x * cellW, canvas.height);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= H; y++) {
+      ctx.beginPath();
+      ctx.moveTo(0, y * cellH);
+      ctx.lineTo(canvas.width, y * cellH);
+      ctx.stroke();
+    }
+
+    const pad = 1;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const cell = cells[y * W + x];
+        if (cell === Cell.Empty) continue;
+        ctx.fillStyle = COLORS[cell];
+        if (cell === Cell.Food) {
+          // Draw food as circle
+          const cx = x * cellW + cellW / 2;
+          const cy = y * cellH + cellH / 2;
+          const r = Math.min(cellW, cellH) / 2 - pad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Snake segments as rounded rects
+          const rx = x * cellW + pad;
+          const ry = y * cellH + pad;
+          const rw = cellW - pad * 2;
+          const rh = cellH - pad * 2;
+          ctx.beginPath();
+          ctx.roundRect(rx, ry, rw, rh, 3);
+          ctx.fill();
+        }
+      }
+    }
+
+    scoreEl.textContent = game.score();
+  }
+
+  function tick() {
+    const alive = game.tick();
+    draw();
+    if (!alive) {
+      stopGame();
+      overlay.querySelector('h1').textContent = 'GAME OVER';
+      overlay.querySelector('p').textContent = `Score: ${game.score()}`;
+      startBtn.textContent = 'Play Again';
+      overlay.style.display = 'flex';
+    }
+  }
+
+  function startGame() {
+    game.reset(Date.now() >>> 0);
+    draw();
+    running = true;
+    overlay.style.display = 'none';
+    interval = setInterval(tick, 120);
+  }
+
+  function stopGame() {
+    running = false;
+    if (interval) { clearInterval(interval); interval = null; }
+  }
+
+  startBtn.addEventListener('click', startGame);
+
+  // Keyboard controls
+  const KEY_MAP = {
+    ArrowUp: Direction.Up, ArrowDown: Direction.Down,
+    ArrowLeft: Direction.Left, ArrowRight: Direction.Right,
+    w: Direction.Up, s: Direction.Down,
+    a: Direction.Left, d: Direction.Right,
+  };
+  document.addEventListener('keydown', (e) => {
+    if (!running) return;
+    const dir = KEY_MAP[e.key];
+    if (dir !== undefined) {
+      e.preventDefault();
+      game.set_direction(dir);
+    }
+  });
+
+  // D-pad buttons
+  document.getElementById('btn-up').addEventListener('pointerdown',    () => running && game.set_direction(Direction.Up));
+  document.getElementById('btn-down').addEventListener('pointerdown',  () => running && game.set_direction(Direction.Down));
+  document.getElementById('btn-left').addEventListener('pointerdown',  () => running && game.set_direction(Direction.Left));
+  document.getElementById('btn-right').addEventListener('pointerdown', () => running && game.set_direction(Direction.Right));
+
+  // Swipe detection on canvas
+  let touchStart = null;
+  canvas.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    touchStart = { x: t.clientX, y: t.clientY };
+  });
+  canvas.addEventListener('touchend', (e) => {
+    if (!touchStart || !running) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touchStart.x;
+    const dy = t.clientY - touchStart.y;
+    const minSwipe = 20;
+    if (Math.abs(dx) < minSwipe && Math.abs(dy) < minSwipe) return;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      game.set_direction(dx > 0 ? Direction.Right : Direction.Left);
+    } else {
+      game.set_direction(dy > 0 ? Direction.Down : Direction.Up);
+    }
+    touchStart = null;
+  });
+
+  // Initial draw
+  draw();
+}
+
+run();
+</script>
+</body>
+</html>
